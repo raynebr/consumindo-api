@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cadastro de produtos</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 900px; margin: 35px auto; padding: 0 16px; color: #222; }
+        form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 18px; background: #f2f2f2; border-radius: 8px; }
+        label { display: flex; flex-direction: column; gap: 5px; }
+        label:first-child { grid-column: 1 / -1; }
+        input, button { padding: 10px; font-size: 15px; }
+        button { cursor: pointer; border: 0; border-radius: 5px; background: #2457a6; color: white; }
+        .acoes { display: flex; gap: 8px; margin-top: 12px; }
+        .excluir { background: #a62d2d; }
+        .editar { background: #555; }
+        table { width: 100%; border-collapse: collapse; margin-top: 22px; }
+        th, td { border-bottom: 1px solid #ddd; padding: 10px; text-align: left; }
+        #mensagem { margin-top: 12px; }
+        @media (max-width: 600px) { form { grid-template-columns: 1fr; } label:first-child { grid-column: auto; } }
+    </style>
+</head>
+<body>
+    <h1>Cadastro de produtos</h1>
+    <p>Esta página consome a API Flask para cadastrar, listar, alterar e excluir produtos.</p>
+
+    <form id="formProduto">
+        <input type="hidden" id="idproduto">
+        <label>Descrição
+            <input id="descricao" required maxlength="200">
+        </label>
+        <label>Preço de compra
+            <input id="precocompra" type="number" min="0" step="0.01" required>
+        </label>
+        <label>Preço de venda
+            <input id="precovenda" type="number" min="0" step="0.01" required>
+        </label>
+        <div class="acoes">
+            <button type="submit" id="salvar">Cadastrar produto</button>
+            <button type="button" class="editar" onclick="limparFormulario()">Limpar</button>
+        </div>
+    </form>
+
+    <p id="mensagem" role="status"></p>
+
+    <h2>Produtos cadastrados</h2>
+    <button type="button" onclick="carregarProdutos()">Atualizar lista</button>
+    <table>
+        <thead>
+            <tr><th>ID</th><th>Descrição</th><th>Compra</th><th>Venda</th><th>Criação</th><th>Ações</th></tr>
+        </thead>
+        <tbody id="lista"></tbody>
+    </table>
+
+<script>
+const form = document.getElementById("formProduto");
+const mensagem = document.getElementById("mensagem");
+
+function mostrarMensagem(texto) {
+    mensagem.textContent = texto;
+}
+
+function limparFormulario() {
+    form.reset();
+    document.getElementById("idproduto").value = "";
+    document.getElementById("salvar").textContent = "Cadastrar produto";
+}
+
+async function carregarProdutos() {
+    const resposta = await fetch("/produtos");
+    const produtos = await resposta.json();
+    const lista = document.getElementById("lista");
+    lista.innerHTML = "";
+
+    produtos.forEach(produto => {
+        const linha = document.createElement("tr");
+        const valores = [
+            produto.idproduto, produto.descricao,
+            Number(produto.precocompra).toFixed(2),
+            Number(produto.precovenda).toFixed(2),
+            produto.datacriacao
+        ];
+
+        valores.forEach(valor => {
+            const celula = document.createElement("td");
+            celula.textContent = valor;
+            linha.appendChild(celula);
+        });
+
+        const acoes = document.createElement("td");
+        const editar = document.createElement("button");
+        editar.textContent = "Editar";
+        editar.className = "editar";
+        editar.onclick = () => preencherFormulario(produto);
+
+        const excluir = document.createElement("button");
+        excluir.textContent = "Excluir";
+        excluir.className = "excluir";
+        excluir.onclick = () => excluirProduto(produto.idproduto);
+
+        acoes.append(editar, document.createTextNode(" "), excluir);
+        linha.appendChild(acoes);
+        lista.appendChild(linha);
+    });
+}
+
+function preencherFormulario(produto) {
+    document.getElementById("idproduto").value = produto.idproduto;
+    document.getElementById("descricao").value = produto.descricao;
+    document.getElementById("precocompra").value = produto.precocompra;
+    document.getElementById("precovenda").value = produto.precovenda;
+    document.getElementById("salvar").textContent = "Salvar alterações";
+    window.scrollTo({top: 0, behavior: "smooth"});
+}
+
+form.addEventListener("submit", async evento => {
+    evento.preventDefault();
+
+    const id = document.getElementById("idproduto").value;
+    const dados = {
+        descricao: document.getElementById("descricao").value,
+        precocompra: document.getElementById("precocompra").value,
+        precovenda: document.getElementById("precovenda").value
+    };
+
+    const resposta = await fetch(id ? `/produtos/${id}` : "/produtos", {
+        method: id ? "PUT" : "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(dados)
+    });
+    const resultado = await resposta.json();
+
+    if (!resposta.ok) {
+        mostrarMensagem(resultado.erro || "Não foi possível salvar.");
+        return;
+    }
+
+    mostrarMensagem(id ? "Produto alterado com sucesso." : "Produto cadastrado com sucesso.");
+    limparFormulario();
+    carregarProdutos();
+});
+
+async function excluirProduto(id) {
+    if (!confirm("Deseja realmente excluir este produto?")) return;
+
+    const resposta = await fetch(`/produtos/${id}`, {method: "DELETE"});
+    const resultado = await resposta.json();
+    mostrarMensagem(resultado.mensagem || resultado.erro);
+    carregarProdutos();
+}
+
+carregarProdutos();
+</script>
+</body>
+</html>
